@@ -18,12 +18,7 @@ jobs:
           script: |
             set +e
             PASS='${{ secrets.PASSPHRASE }}'
-            echo "$PASS" | sudo -S docker-compose exec -T web python -c 'import traceback
-try:
-    from lpg.views import get_benz_price
-    print("RESULT", get_benz_price())
-except Exception:
-    traceback.print_exc()'
+            echo "$PASS" | sudo -S docker-compose exec -T web python -c "from lpg.views import get_benz_price; print(get_benz_price())"
             echo "--- curl4 ---"
             curl -4 -k -o /dev/null -w "ipv4 %{http_code} %{time_total}\n" --connect-timeout 8 --max-time 15 -A "Mozilla/5.0" https://fuelprice.ru/azs39601
             echo "--- curl6 ---"
