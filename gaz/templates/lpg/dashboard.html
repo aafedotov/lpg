@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
+    <meta name="googlebot" content="noindex, nofollow">
+    <title>LPG</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&family=Unbounded:wght@500;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+    {{ cars|json_script:"dashboard-data" }}
+    <style>
+        :root {
+            --bg: #0b0e11;
+            --ink: #e8eef3;
+            --muted: #93a3b3;
+            --line: rgba(255, 255, 255, 0.08);
+            --amber: #f5b942;
+            --mint: #3dcc97;
+            --coral: #ff7a64;
+            --blue: #8eb7ff;
+        }
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            min-height: 100vh;
+            color: var(--ink);
+            font-family: Manrope, sans-serif;
+            background:
+                radial-gradient(900px 420px at 0% -10%, rgba(245, 185, 66, 0.18), transparent 60%),
+                radial-gradient(700px 380px at 100% 0%, rgba(61, 204, 151, 0.1), transparent 55%),
+                var(--bg);
+        }
+        .wrap {
+            width: min(1120px, calc(100% - 32px));
+            margin: 0 auto;
+            padding: 28px 0 64px;
+        }
+        .top {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-end;
+            gap: 20px;
+            margin-bottom: 22px;
+        }
+        .brand { display: flex; gap: 14px; align-items: center; }
+        .mark {
+            width: 52px;
+            height: 52px;
+            border-radius: 16px;
+            display: grid;
+            place-items: center;
+            font-family: Unbounded, sans-serif;
+            font-size: 13px;
+            letter-spacing: 0.04em;
+            color: #1a1203;
+            background: linear-gradient(160deg, #ffd978, var(--amber) 55%, #d8891d);
+            box-shadow: 0 10px 30px rgba(245, 185, 66, 0.28);
+        }
+        .eyebrow {
+            margin: 0 0 4px;
+            color: var(--amber);
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: 0.14em;
+            text-transform: uppercase;
+        }
+        h1 {
+            margin: 0;
+            font-family: Unbounded, sans-serif;
+            font-size: 28px;
+            font-weight: 500;
+            letter-spacing: -0.04em;
+        }
+        .switch { display: flex; gap: 8px; flex-wrap: wrap; }
+        .switch button {
+            border: 1px solid var(--line);
+            background: rgba(255, 255, 255, 0.03);
+            color: var(--ink);
+            border-radius: 999px;
+            padding: 9px 16px;
+            font: 600 14px Manrope, sans-serif;
+            cursor: pointer;
+        }
+        .switch button.is-on {
+            background: var(--amber);
+            border-color: var(--amber);
+            color: #1a1203;
+        }
+        .hero, .charts {
+            display: grid;
+            grid-template-columns: 1.55fr 0.85fr;
+            gap: 16px;
+        }
+        .kpis {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 16px;
+            margin: 16px 0;
+        }
+        .panel {
+            background: linear-gradient(180deg, rgba(255,255,255,0.045), rgba(255,255,255,0.02));
+            border: 1px solid var(--line);
+            border-radius: 22px;
+            padding: 22px;
+        }
+        .odometer {
+            margin: 8px 0 6px;
+            font-family: Unbounded, sans-serif;
+            font-size: clamp(40px, 6vw, 68px);
+            line-height: 0.95;
+            letter-spacing: -0.05em;
+        }
+        .odometer small {
+            font-size: 0.38em;
+            color: var(--muted);
+            letter-spacing: 0;
+        }
+        .range { margin: 0; color: var(--muted); }
+        .split {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+            margin-top: 22px;
+        }
+        .split span, .kpi strong, .service strong {
+            display: block;
+            font-variant-numeric: tabular-nums;
+            font-weight: 700;
+        }
+        .split span { font-size: 22px; }
+        .split em, .kpi em, .service span {
+            display: block;
+            margin-top: 4px;
+            color: var(--muted);
+            font-style: normal;
+            font-size: 13px;
+        }
+        .service { display: grid; gap: 18px; height: 100%; align-content: center; }
+        .service strong { font-family: Unbounded, sans-serif; font-size: 28px; font-weight: 500; }
+        .service em {
+            color: var(--mint);
+            font-style: normal;
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+        }
+        .service em.bad, .neg { color: var(--coral); }
+        .kpi strong { font-size: 26px; letter-spacing: -0.03em; }
+        .charts { margin-bottom: 16px; }
+        .panel h2 {
+            margin: 0 0 14px;
+            font-size: 16px;
+            font-weight: 700;
+        }
+        canvas { width: 100% !important; height: 260px !important; }
+        table { width: 100%; border-collapse: collapse; }
+        th {
+            text-align: left;
+            color: var(--muted);
+            font-size: 12px;
+            font-weight: 700;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            padding: 0 8px 10px;
+        }
+        td {
+            padding: 12px 8px;
+            border-top: 1px solid var(--line);
+            font-variant-numeric: tabular-nums;
+        }
+        tr:hover td { background: rgba(255, 255, 255, 0.025); }
+        .pos { color: var(--mint); }
+        .empty {
+            display: none;
+            padding: 48px 8px;
+            color: var(--muted);
+        }
+        .table-wrap { overflow-x: auto; }
+        @media (max-width: 860px) {
+            .top { align-items: flex-start; flex-direction: column; }
+            .hero, .charts, .kpis { grid-template-columns: 1fr 1fr; }
+            .hero, .charts { grid-template-columns: 1fr; }
+            .split { grid-template-columns: 1fr; }
+            h1 { font-size: 24px; }
+        }
+        @media (max-width: 560px) {
+            .kpis { grid-template-columns: 1fr; }
+            .wrap { width: min(1120px, calc(100% - 20px)); }
+        }
+    </style>
+</head>
+<body>
+    <main class="wrap">
+        <header class="top">
+            <div class="brand">
+                <div class="mark">LPG</div>
+                <div>
+                    <p class="eyebrow">Журнал заправок</p>
+                    <h1 id="car-name">—</h1>
+                </div>
+            </div>
+            <div class="switch" id="switch"></div>
+        </header>
+        <p class="empty" id="empty">Заправок пока нет.</p>
+        <div id="board">
+            <section class="hero">
+                <article class="panel">
+                    <p class="eyebrow">Чистая экономия</p>
+                    <p class="odometer"><span id="saving">0</span> <small>₽</small></p>
+                    <p class="range" id="range"></p>
+                    <div class="split">
+                        <div><span id="last-lpg">—</span><em>газ сейчас, ₽/л</em></div>
+                        <div><span id="last-benz">—</span><em>АИ-95 сейчас, ₽/л</em></div>
+                        <div><span id="share">—</span><em>доля экономии</em></div>
+                    </div>
+                </article>
+                <article class="panel">
+                    <div class="service">
+                        <div>
+                            <em id="maint-label">осталось</em>
+                            <strong id="maint">—</strong>
+                            <span>до техобслуживания</span>
+                        </div>
+                        <div>
+                            <em id="lpg-label">осталось</em>
+                            <strong id="lpg-maint">—</strong>
+                            <span>до газового ТО</span>
+                        </div>
+                    </div>
+                </article>
+            </section>
+            <section class="kpis">
+                <article class="panel kpi"><strong id="mileage">—</strong><em>пробег на газе</em></article>
+                <article class="panel kpi"><strong id="volume">—</strong><em>литров пропана</em></article>
+                <article class="panel kpi"><strong id="cost">—</strong><em>потрачено на газ</em></article>
+                <article class="panel kpi"><strong id="per-km">—</strong><em>стоимость километра</em></article>
+                <article class="panel kpi"><strong id="consump">—</strong><em>средний расход</em></article>
+                <article class="panel kpi"><strong id="avg-price">—</strong><em>средняя цена газа</em></article>
+                <article class="panel kpi"><strong id="fills">—</strong><em>заправок</em></article>
+                <article class="panel kpi"><strong id="days">—</strong><em>дней с первой</em></article>
+            </section>
+            <section class="charts">
+                <article class="panel"><h2>Цены: газ и АИ-95</h2><canvas id="prices"></canvas></article>
+                <article class="panel"><h2>Накопленная экономия</h2><canvas id="saving-chart"></canvas></article>
+                <article class="panel"><h2>Пробег по месяцам</h2><canvas id="mileage-chart"></canvas></article>
+                <article class="panel"><h2>Затраты по месяцам</h2><canvas id="cost-chart"></canvas></article>
+            </section>
+            <section class="panel">
+                <h2>Последние заправки</h2>
+                <div class="table-wrap">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Дата</th>
+                                <th>Цена</th>
+                                <th>Литры</th>
+                                <th>Сумма</th>
+                                <th>Пробег</th>
+                                <th>Расход</th>
+                                <th>Экономия</th>
+                            </tr>
+                        </thead>
+                        <tbody id="rows"></tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+    </main>
+    <script>
+        const cars = JSON.parse(document.getElementById('dashboard-data').textContent);
+        const charts = [];
+        const monthName = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+
+        function money(value, digits) {
+            return new Intl.NumberFormat('ru-RU', {
+                minimumFractionDigits: digits,
+                maximumFractionDigits: digits,
+            }).format(value || 0);
+        }
+
+        function prettyDate(iso) {
+            const [year, month, day] = iso.split('-');
+            return day + ' ' + monthName[Number(month) - 1] + ' ' + year;
+        }
+
+        function prettyMonth(iso) {
+            const [year, month] = iso.split('-');
+            return monthName[Number(month) - 1] + ' ' + year.slice(2);
+        }
+
+        function text(id, value) {
+            document.getElementById(id).textContent = value;
+        }
+
+        function service(labelId, valueId, value) {
+            const overdue = value < 0;
+            document.getElementById(labelId).textContent = overdue ? 'просрочено' : 'осталось';
+            document.getElementById(labelId).classList.toggle('bad', overdue);
+            const node = document.getElementById(valueId);
+            node.textContent = money(Math.abs(value), 0) + ' км';
+            node.classList.toggle('neg', overdue);
+        }
+
+        function axisOptions() {
+            return {
+                ticks: { maxTicksLimit: 6, color: '#93a3b3' },
+                grid: { color: 'rgba(255,255,255,0.06)' },
+                border: { display: false },
+            };
+        }
+
+        function draw(id, config) {
+            const chart = new Chart(document.getElementById(id), config);
+            charts.push(chart);
+        }
+
+        function render(car) {
+            charts.splice(0).forEach(function (chart) { chart.destroy(); });
+            const kpi = car.kpis;
+            text('car-name', car.car);
+            text('saving', money(kpi.saving, 0));
+            text('range', prettyDate(kpi.from) + ' — ' + prettyDate(kpi.to));
+            text('last-lpg', money(kpi.last_price, 2));
+            text('last-benz', money(kpi.last_benz, 2));
+            text('share', money(kpi.share, 1) + '%');
+            text('mileage', money(kpi.mileage, 0) + ' км');
+            text('volume', money(kpi.volume, 0) + ' л');
+            text('cost', money(kpi.cost, 0) + ' ₽');
+            text('per-km', money(kpi.cost_per_km, 2) + ' ₽');
+            text('consump', money(kpi.consump, 1) + ' л');
+            text('avg-price', money(kpi.avg_price, 2) + ' ₽');
+            text('fills', money(kpi.fills, 0));
+            text('days', money(kpi.days, 0));
+            service('maint-label', 'maint', kpi.maintenance);
+            service('lpg-label', 'lpg-maint', kpi.lpg_maintenance);
+
+            const common = {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: { legend: { labels: { color: '#c5d0da', boxWidth: 10 } } },
+            };
+            draw('prices', {
+                type: 'line',
+                data: {
+                    labels: car.series.labels,
+                    datasets: [
+                        { label: 'Газ', data: car.series.lpg, borderColor: '#f5b942', backgroundColor: 'rgba(245,185,66,0.15)', tension: 0.3, pointRadius: 0, fill: true },
+                        { label: 'АИ-95', data: car.series.benz, borderColor: '#8eb7ff', tension: 0.3, pointRadius: 0 },
+                    ],
+                },
+                options: Object.assign({}, common, { scales: { x: Object.assign({ display: false }, axisOptions()), y: axisOptions() } }),
+            });
+            draw('saving-chart', {
+                type: 'line',
+                data: {
+                    labels: car.series.labels,
+                    datasets: [{ label: 'Экономия', data: car.series.saving, borderColor: '#3dcc97', backgroundColor: 'rgba(61,204,151,0.16)', tension: 0.3, pointRadius: 0, fill: true }],
+                },
+                options: Object.assign({}, common, { plugins: { legend: { display: false } }, scales: { x: Object.assign({ display: false }, axisOptions()), y: axisOptions() } }),
+            });
+            draw('mileage-chart', {
+                type: 'bar',
+                data: {
+                    labels: car.months.labels.map(prettyMonth),
+                    datasets: [{ label: 'км', data: car.months.mileage, backgroundColor: '#3dcc97', borderRadius: 6 }],
+                },
+                options: Object.assign({}, common, { plugins: { legend: { display: false } }, scales: { x: axisOptions(), y: axisOptions() } }),
+            });
+            draw('cost-chart', {
+                type: 'bar',
+                data: {
+                    labels: car.months.labels.map(prettyMonth),
+                    datasets: [{ label: '₽', data: car.months.cost, backgroundColor: '#f5b942', borderRadius: 6 }],
+                },
+                options: Object.assign({}, common, { plugins: { legend: { display: false } }, scales: { x: axisOptions(), y: axisOptions() } }),
+            });
+
+            const body = document.getElementById('rows');
+            body.replaceChildren();
+            car.recent.forEach(function (row) {
+                const tr = document.createElement('tr');
+                const cells = [
+                    prettyDate(row.date),
+                    money(row.price, 2),
+                    money(row.volume, 1),
+                    money(row.cost, 0) + ' ₽',
+                    money(row.mileage, 0) + ' км',
+                    row.consump === null ? '—' : money(row.consump, 1),
+                    (row.saving > 0 ? '+' : '') + money(row.saving, 0) + ' ₽',
+                ];
+                cells.forEach(function (value, index) {
+                    const td = document.createElement('td');
+                    td.textContent = value;
+                    if (index === 6) td.className = row.saving >= 0 ? 'pos' : 'neg';
+                    tr.appendChild(td);
+                });
+                body.appendChild(tr);
+            });
+        }
+
+        const board = document.getElementById('board');
+        const empty = document.getElementById('empty');
+        if (!cars.length) {
+            board.style.display = 'none';
+            empty.style.display = 'block';
+        } else {
+            const sw = document.getElementById('switch');
+            cars.forEach(function (car, index) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.textContent = car.car;
+                button.addEventListener('click', function () {
+                    sw.querySelectorAll('button').forEach(function (item) {
+                        item.classList.remove('is-on');
+                    });
+                    button.classList.add('is-on');
+                    render(car);
+                });
+                if (index === 0) button.classList.add('is-on');
+                sw.appendChild(button);
+            });
+            render(cars[0]);
+        }
+    </script>
+</body>
+</html>

@@ -142,3 +142,10 @@ DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
 
 MEDIA_URL = '/media/'
 MEDIA_ROOT = os.path.join(BASE_DIR, 'media')
+
+# Секретный путь дашборда. В robots.txt его нет: файл robots.txt
+# сам стал бы публичным указателем на адрес.
+DASHBOARD_TOKEN = os.getenv(
+    'DASHBOARD_TOKEN',
+    'N8JLt5Is_sMEPkW83FraZKnzkIt1hc0WDFIxaGLJW3-_KXfD',
+)

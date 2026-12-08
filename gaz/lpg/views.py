@@ -1,30 +1,46 @@
 import re
+import socket
 from django.shortcuts import render, redirect, reverse
 import datetime
 from .models import Lpg
 
 import requests
 from bs4 import BeautifulSoup
+from urllib3.util import connection as urllib3_connection
+
+
+def _get_ipv4(url, timeout):
+    """fuelprice.ru по IPv6 не отвечает, из-за этого gunicorn убивает воркер."""
+    original_family = urllib3_connection.allowed_gai_family
+    urllib3_connection.allowed_gai_family = lambda: socket.AF_INET
+    try:
+        return requests.get(
+            url,
+            verify=False,
+            timeout=timeout,
+            headers={'User-Agent': 'Mozilla/5.0'},
+        )
+    finally:
+        urllib3_connection.allowed_gai_family = original_family
 
 
 def get_benz_price():
     """Парсим текущую цену бензина АИ-95 для АЗС General Fueller №14."""
-    url = 'https://fuelprice.ru/balashiha'
-    response = requests.get(url, verify=False, timeout=15)
+    response = _get_ipv4('https://fuelprice.ru/azs39601', timeout=(3, 8))
     soup = BeautifulSoup(response.text, 'lxml')
-    azs_heading = soup.find(attrs={'data-id': '35746'})
-    card = azs_heading.find_parent('div', class_=re.compile('rounded'))
-    for li in card.find_all('li', class_='mb-2'):
+    for li in soup.find_all('li'):
         name_span = li.find('span', class_=lambda c: c and 'product_name' in c)
-        if name_span and 'Аи-95' in name_span.get_text():
-            spans = li.find_all('span')
-            price = next(
-                s.get_text(strip=True) for s in spans
-                if re.match(r'^\d+\.?\d*$', s.get_text(strip=True))
-            )
-            date = li.find('small').get_text(strip=True)
-            return {'price': price, 'date': date}
-    raise ValueError('Аи-95 price not found for AZS 35746')
+        if not name_span or name_span.get_text(strip=True) != 'Аи-95':
+            continue
+        price_span = li.find('span', class_=lambda c: c and 'text-green-600' in c)
+        date_tag = li.find('small')
+        if price_span is None or date_tag is None:
+            continue
+        return {
+            'price': price_span.get_text(strip=True),
+            'date': date_tag.get_text(strip=True),
+        }
+    raise ValueError('Аи-95 price not found for AZS 39601')
 
 
 def lpg_success(request):
@@ -174,3 +190,115 @@ def lpg_summary(request):
     context = get_summary_data(request.user)
 
     return render(request, template, context)
+
+
+def _dashboard_for_car(username):
+    """Собираем цифры и серии для одной машины."""
+    rows = list(Lpg.objects.filter(car_id=username).order_by('date'))
+    count = len(rows)
+    oldest = rows[0]
+    newest = rows[-1]
+    total_saving = round(sum(row.saving or 0 for row in rows), 2)
+    total_volume = round(sum(row.volume or 0 for row in rows), 2)
+    total_cost = round(sum(row.cost or 0 for row in rows), 2)
+    total_mileage = 0
+    cost_per_km = 0
+    avg_consump = 0
+    if count > 1:
+        total_mileage = round(newest.mileage_total - oldest.mileage_total, 1)
+        if total_mileage:
+            cost_per_km = round((total_cost - oldest.cost) / total_mileage, 2)
+        avg_consump = round(
+            sum(row.consump or 0 for row in rows) / (count - 1), 2)
+    petrol_equivalent = round(total_cost + total_saving, 2)
+    share = 0
+    if petrol_equivalent:
+        share = round(total_saving / petrol_equivalent * 100, 1)
+
+    months = {}
+    labels = []
+    lpg_prices = []
+    benz_prices = []
+    consump = []
+    saving_total = []
+    running_saving = 0
+    for row in rows:
+        key = row.date.strftime('%Y-%m')
+        bucket = months.setdefault(
+            key, {'mileage': 0, 'cost': 0, 'saving': 0})
+        bucket['mileage'] += row.mileage or 0
+        bucket['cost'] += row.cost or 0
+        bucket['saving'] += row.saving or 0
+        labels.append(row.date.date().isoformat())
+        lpg_prices.append(round(row.price or 0, 2))
+        benz_prices.append(round(row.benz_price or 0, 2))
+        point = row.consump or 0
+        if not row.mileage or point <= 0 or point > 30:
+            consump.append(None)
+        else:
+            consump.append(round(point, 2))
+        running_saving += row.saving or 0
+        saving_total.append(round(running_saving, 2))
+
+    recent = []
+    for row in reversed(rows[-18:]):
+        recent.append({
+            'date': row.date.date().isoformat(),
+            'price': round(row.price or 0, 2),
+            'volume': round(row.volume or 0, 2),
+            'cost': round(row.cost or 0, 2),
+            'consump': round(row.consump or 0, 2) if row.mileage else None,
+            'saving': round(row.saving or 0, 2),
+            'mileage': round(row.mileage or 0, 1),
+        })
+
+    return {
+        'car': username,
+        'kpis': {
+            'saving': total_saving,
+            'cost': total_cost,
+            'volume': total_volume,
+            'mileage': total_mileage,
+            'consump': avg_consump,
+            'cost_per_km': cost_per_km,
+            'days': (datetime.date.today() - oldest.date.date()).days,
+            'maintenance': newest.maintenance or 0,
+            'lpg_maintenance': newest.lpg_maintenance or 0,
+            'fills': count,
+            'last_price': round(newest.price or 0, 2),
+            'last_benz': round(newest.benz_price or 0, 2),
+            'share': share,
+            'from': oldest.date.date().isoformat(),
+            'to': newest.date.date().isoformat(),
+            'avg_price': round(total_cost / total_volume, 2) if total_volume else 0,
+        },
+        'series': {
+            'labels': labels,
+            'lpg': lpg_prices,
+            'benz': benz_prices,
+            'consump': consump,
+            'saving': saving_total,
+        },
+        'months': {
+            'labels': list(months.keys()),
+            'mileage': [round(item['mileage'], 1) for item in months.values()],
+            'cost': [round(item['cost'], 2) for item in months.values()],
+            'saving': [round(item['saving'], 2) for item in months.values()],
+        },
+        'recent': recent,
+    }
+
+
+def lpg_dashboard(request):
+    """Закрытый дашборд заправок. Доступ только по секретному пути."""
+    usernames = list(
+        Lpg.objects.order_by().values_list('car_id', flat=True).distinct()
+    )
+    preferred = [name for name in ('faa', 'Patriot') if name in usernames]
+    rest = sorted(name for name in usernames if name not in preferred)
+    cars = [_dashboard_for_car(name) for name in preferred + rest]
+    response = render(request, 'lpg/dashboard.html', {'cars': cars})
+    response['X-Robots-Tag'] = 'noindex, nofollow, noarchive, nosnippet'
+    response['Referrer-Policy'] = 'no-referrer'
+    response['Cache-Control'] = 'private, no-store'
+    return response

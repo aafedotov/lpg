@@ -1,9 +1,11 @@
 from django.conf.urls.static import static
 from django.contrib import admin
 from django.urls import path, include
+from lpg.views import lpg_dashboard
 from . import views, settings
 
 urlpatterns = [
+    path(settings.DASHBOARD_TOKEN + '/', lpg_dashboard, name='fuel_dashboard'),
     path('', views.index, name='index'),
     path('lpg/', include('lpg.urls', namespace='lpg')),
     path('sto/', include('sto.urls', namespace='sto')),
