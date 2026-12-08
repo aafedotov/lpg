@@ -16,8 +16,15 @@ jobs:
           passphrase: ${{ secrets.PASSPHRASE }}
           command_timeout: 10m
           script: |
-            set -e
+            set +e
             PASS='${{ secrets.PASSPHRASE }}'
-            echo "$PASS" | sudo -S docker-compose run --rm certbot renew --non-interactive --force-renewal
-            echo "$PASS" | sudo -S docker-compose exec -T nginx nginx -s reload
-            echo "$PASS" | sudo -S docker-compose run --rm --entrypoint openssl certbot x509 -in /etc/letsencrypt/live/aafedotov.ru/fullchain.pem -noout -dates
+            echo "$PASS" | sudo -S docker-compose exec -T web python -c 'import traceback
+try:
+    from lpg.views import get_benz_price
+    print("RESULT", get_benz_price())
+except Exception:
+    traceback.print_exc()'
+            echo "--- curl4 ---"
+            curl -4 -k -o /dev/null -w "ipv4 %{http_code} %{time_total}\n" --connect-timeout 8 --max-time 15 -A "Mozilla/5.0" https://fuelprice.ru/azs39601
+            echo "--- curl6 ---"
+            curl -6 -k -o /dev/null -w "ipv6 %{http_code} %{time_total}\n" --connect-timeout 8 --max-time 15 -A "Mozilla/5.0" https://fuelprice.ru/azs39601
