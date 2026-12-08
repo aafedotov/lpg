@@ -9,35 +9,45 @@ from bs4 import BeautifulSoup
 from urllib3.util import connection as urllib3_connection
 
 
-def _get_ipv4(url, timeout):
-    """fuelprice.ru по IPv6 не отвечает, из-за этого gunicorn убивает воркер."""
+def _fetch_azs_page():
+    """Страница АЗС по IPv4 отвечает 403, по IPv6 открывается."""
+    url = 'https://fuelprice.ru/azs39601'
+    headers = {'User-Agent': 'Mozilla/5.0'}
     original_family = urllib3_connection.allowed_gai_family
-    urllib3_connection.allowed_gai_family = lambda: socket.AF_INET
-    try:
-        return requests.get(
-            url,
-            verify=False,
-            timeout=timeout,
-            headers={'User-Agent': 'Mozilla/5.0'},
-        )
-    finally:
-        urllib3_connection.allowed_gai_family = original_family
+    last_error = None
+    for family in (socket.AF_INET6, socket.AF_INET):
+        urllib3_connection.allowed_gai_family = lambda family=family: family
+        try:
+            response = requests.get(
+                url, verify=False, timeout=(5, 8), headers=headers)
+        except Exception as exc:
+            last_error = exc
+            continue
+        if response.status_code == 200 and 'Аи-95' in response.text:
+            urllib3_connection.allowed_gai_family = original_family
+            return response
+        last_error = ValueError('status {}'.format(response.status_code))
+    urllib3_connection.allowed_gai_family = original_family
+    raise last_error
 
 
 def get_benz_price():
     """Парсим текущую цену бензина АИ-95 для АЗС General Fueller №14."""
-    response = _get_ipv4('https://fuelprice.ru/azs39601', timeout=(3, 8))
+    response = _fetch_azs_page()
     soup = BeautifulSoup(response.text, 'lxml')
     for li in soup.find_all('li'):
-        name_span = li.find('span', class_=lambda c: c and 'product_name' in c)
-        if not name_span or name_span.get_text(strip=True) != 'Аи-95':
+        if 'Аи-95' not in li.get_text():
             continue
         price_span = li.find('span', class_=lambda c: c and 'text-green-600' in c)
         date_tag = li.find('small')
-        if price_span is None or date_tag is None:
+        price_text = price_span.get_text(strip=True) if price_span else ''
+        if not price_text:
+            match = re.search(r'(\d+[.,]\d+)', li.get_text(' ', strip=True))
+            price_text = match.group(1).replace(',', '.') if match else ''
+        if not price_text or date_tag is None:
             continue
         return {
-            'price': price_span.get_text(strip=True),
+            'price': price_text,
             'date': date_tag.get_text(strip=True),
         }
     raise ValueError('Аи-95 price not found for AZS 39601')

@@ -48,6 +48,7 @@ jobs:
             echo DB_PORT=${{ secrets.DB_PORT }} >> .env
             echo WEB3_TOKEN=${{ secrets.WEB3_TOKEN }} >> .env
             echo ${{ secrets.PASSPHRASE }} | sudo -S docker-compose up -d
+            echo ${{ secrets.PASSPHRASE }} | sudo -S docker-compose exec -T web python -c "import os,django; os.environ.setdefault('DJANGO_SETTINGS_MODULE','gaz.settings'); django.setup(); from lpg.views import get_benz_price; print('PRICE', get_benz_price())"
 
   send_message:
     runs-on: ubuntu-latest
