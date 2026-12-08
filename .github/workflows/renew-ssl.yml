@@ -1,0 +1,23 @@
+name: Renew SSL
+
+on:
+  workflow_dispatch:
+
+jobs:
+  renew:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Renew Let's Encrypt certificate
+        uses: appleboy/ssh-action@master
+        with:
+          host: ${{ secrets.HOST }}
+          username: ${{ secrets.USER }}
+          key: ${{ secrets.SSH_KEY }}
+          passphrase: ${{ secrets.PASSPHRASE }}
+          command_timeout: 10m
+          script: |
+            set -e
+            PASS='${{ secrets.PASSPHRASE }}'
+            echo "$PASS" | sudo -S docker-compose run --rm certbot renew --non-interactive --force-renewal
+            echo "$PASS" | sudo -S docker-compose exec -T nginx nginx -s reload
+            echo "$PASS" | sudo -S docker-compose run --rm --entrypoint openssl certbot x509 -in /etc/letsencrypt/live/aafedotov.ru/fullchain.pem -noout -dates
