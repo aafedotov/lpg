@@ -1,3 +1,4 @@
+import json
 import re
 import socket
 from django.shortcuts import render, redirect, reverse
@@ -7,6 +8,8 @@ from .models import Lpg
 import requests
 from bs4 import BeautifulSoup
 from urllib3.util import connection as urllib3_connection
+
+PRICE_FILE = '/app/media/benz_price.json'
 
 
 def _fetch_azs_page():
@@ -31,8 +34,25 @@ def _fetch_azs_page():
     raise last_error
 
 
+def _price_from_file():
+    """Цена, которую хост скачал по IPv6: из контейнера этот адрес закрыт."""
+    try:
+        with open(PRICE_FILE, encoding='utf-8') as handle:
+            data = json.load(handle)
+    except (OSError, ValueError):
+        return None
+    price = str(data.get('price', '')).strip()
+    date = str(data.get('date', '')).strip()
+    if not price or not date:
+        return None
+    return {'price': price, 'date': date}
+
+
 def get_benz_price():
     """Парсим текущую цену бензина АИ-95 для АЗС General Fueller №14."""
+    cached = _price_from_file()
+    if cached:
+        return cached
     response = _fetch_azs_page()
     soup = BeautifulSoup(response.text, 'lxml')
     for li in soup.find_all('li'):

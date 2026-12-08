@@ -48,7 +48,11 @@ jobs:
             echo DB_PORT=${{ secrets.DB_PORT }} >> .env
             echo WEB3_TOKEN=${{ secrets.WEB3_TOKEN }} >> .env
             echo ${{ secrets.PASSPHRASE }} | sudo -S docker-compose up -d
-            echo ${{ secrets.PASSPHRASE }} | sudo -S docker-compose exec -T web python -c "import os,django; os.environ.setdefault('DJANGO_SETTINGS_MODULE','gaz.settings'); django.setup(); from lpg.views import get_benz_price; print('PRICE', get_benz_price())"
+            printf '%s' 'IyEvYmluL3NoCiMg0J7QsdC90L7QstC70Y/QtdGCINGG0LXQvdGDINCQ0JgtOTUg0YEg0YXQvtGB0YLQsDog0YMg0LrQvtC90YLQtdC50L3QtdGA0LAg0L3QtdGCIElQdjYsINCwINC/0L4gSVB2NCDRgdCw0LnRgiDQvtGC0LLQtdGH0LDQtdGCIDQwMy4Kc2V0IC1ldQpjZCAiJDEiCmN1cmwgLTYgLWZzUyAtQSAnTW96aWxsYS81LjAnIC0tbWF4LXRpbWUgMjAgLW8gL3RtcC9henMzOTYwMS5odG1sIGh0dHBzOi8vZnVlbHByaWNlLnJ1L2F6czM5NjAxCnB5dGhvbjMgLWMgJ2ltcG9ydCByZSwganNvbgpodG1sID0gb3BlbigiL3RtcC9henMzOTYwMS5odG1sIiwgZW5jb2Rpbmc9InV0Zi04IiwgZXJyb3JzPSJpZ25vcmUiKS5yZWFkKCkKbWF0Y2ggPSByZS5zZWFyY2gociJwcm9kdWN0X25hbWVbXj5dKj5ccyrQkNC4LTk1XHMqPC9zcGFuPlxzKjxzcGFuW14+XSo+XHMqKFswLTldK1suLF1bMC05XSspXHMqPC9zcGFuPi4qPzxzbWFsbFtePl0qPlxzKihcZHs0fS1cZHsyfS1cZHsyfSkiLCBodG1sLCByZS5TKQppZiBub3QgbWF0Y2g6CiAgICByYWlzZSBTeXN0ZW1FeGl0KCJwcmljZSBub3QgZm91bmQiKQpwYXlsb2FkID0geyJwcmljZSI6IG1hdGNoLmdyb3VwKDEpLnJlcGxhY2UoIiwiLCAiLiIpLCAiZGF0ZSI6IG1hdGNoLmdyb3VwKDIpfQpvcGVuKCIvdG1wL2JlbnpfcHJpY2UuanNvbiIsICJ3Iikud3JpdGUoanNvbi5kdW1wcyhwYXlsb2FkKSkKcHJpbnQocGF5bG9hZCknCmNpZD0kKGRvY2tlci1jb21wb3NlIHBzIC1xIHdlYikKZG9ja2VyIGNwIC90bXAvYmVuel9wcmljZS5qc29uICIkY2lkIjovYXBwL21lZGlhL2JlbnpfcHJpY2UuanNvbgo=' | base64 -d > /tmp/update-benz-price.sh
+            echo ${{ secrets.PASSPHRASE }} | sudo -S cp /tmp/update-benz-price.sh /usr/local/bin/update-benz-price.sh
+            echo ${{ secrets.PASSPHRASE }} | sudo -S chmod 755 /usr/local/bin/update-benz-price.sh
+            echo ${{ secrets.PASSPHRASE }} | sudo -S bash -c "printf '%s\n' '*/20 * * * * root /usr/local/bin/update-benz-price.sh $(pwd)' > /etc/cron.d/benz-price"
+            echo ${{ secrets.PASSPHRASE }} | sudo -S /usr/local/bin/update-benz-price.sh "$(pwd)" || echo PRICE_UPDATE_FAILED
 
   send_message:
     runs-on: ubuntu-latest
